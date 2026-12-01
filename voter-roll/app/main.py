@@ -538,21 +538,45 @@ async def upload_pdfs(bg: BackgroundTasks, division_id: int = Form(...), roll_ye
     return {"upload_ids": ids}
 
 
-_EXCEL_COLUMNS = {
-    "serial": {"serial no", "serial", "sl no", "s no", "sno", "serial number"},
-    "epic": {"epic no", "epic", "epic number", "voter id"},
-    "name": {"name", "voter name", "elector name"},
-    "relative": {"relative name", "relative", "father name", "fathers name", "husband name"},
-    "relation": {"relation", "relationship", "relationship type"},
-    "house": {"house no", "house number", "house", "address"},
-    "age": {"age"},
-    "gender": {"gender", "sex"},
-    "mobile": {"mobile no", "mobile", "mobile number", "phone", "phone no", "phone number", "contact no"},
-}
-
-
 def _header_key(value) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(value or "").lower()).strip()
+
+
+def _excel_column(key: str) -> str:
+    """Map a roll heading, including 'Father / Husband / Mother Name', to a field."""
+    if not key:
+        return ""
+    if "epic" in key:
+        return "epic"
+    if "serial" in key or key in {"sl no", "s no", "sno"}:
+        return "serial"
+    if "mobile" in key or "phone" in key or "contact" in key:
+        return "mobile"
+    if key == "age" or key.startswith("age "):
+        return "age"
+    if "gender" in key or key == "sex":
+        return "gender"
+    if "house" in key or key == "address":
+        return "house"
+    if key in {"relation", "relationship", "relationship type"} or key.startswith("relation"):
+        return "relation"
+    if any(word in key for word in ("relative", "father", "husband", "mother")):
+        return "relative"
+    if key in {"name", "voter name", "elector name"}:
+        return "name"
+    return ""
+
+
+def _split_relative(name: str, relative: str, relation: str):
+    """Some rolls put 'Others: relative name' in the name cell and leave the relative cell blank."""
+    text = (name or "").strip()
+    match = re.search(r"\s+Others:\s*(.+)$", text, re.I)
+    if match and not (relative or "").strip():
+        relative = match.group(1).strip()
+        name = text[:match.start()].strip()
+        if not (relation or "").strip():
+            relation = "Others"
+    return name, relative, relation
 
 
 def _excel_rows(data: bytes):
@@ -566,10 +590,9 @@ def _excel_rows(data: bytes):
             raise HTTPException(400, "The Excel file is empty")
         found = {}
         for index, cell in enumerate(header):
-            key = _header_key(cell)
-            for name, aliases in _EXCEL_COLUMNS.items():
-                if key in aliases and name not in found:
-                    found[name] = index
+            name = _excel_column(_header_key(cell))
+            if name and name not in found:
+                found[name] = index
         missing = [label for name, label in (("serial", "serial no"), ("epic", "epic no"), ("name", "name")) if name not in found]
         if missing:
             raise HTTPException(400, "Excel must have columns: serial no, epic no, name, relative name, relation, house no, age, gender and mobile no")
@@ -595,9 +618,10 @@ def _excel_rows(data: bytes):
             age = int(float(age_text)) if re.fullmatch(r"\d+(\.0+)?", age_text) else None
             if age is not None and not 1 <= age <= 120:
                 age = None
+            voter_name, relative_name, relation = _split_relative(cell("name"), cell("relative"), cell("relation"))
             out.append(dict(serial_number=serial, epic_number=cell("epic").upper().replace(" ", ""),
-                            voter_name=cell("name"), relative_name=cell("relative"),
-                            relationship_type=cell("relation"), house_number=cell("house"),
+                            voter_name=voter_name, relative_name=relative_name,
+                            relationship_type=relation, house_number=cell("house"),
                             age=age, gender=cell("gender"), mobile=_roll_mobile(cell("mobile"))))
         if not out:
             raise HTTPException(400, "The Excel file has no voter rows")
@@ -989,7 +1013,8 @@ def card(v: Voter, db: Session, reveal: bool):
         station_no = entered
     else:
         station_no = stored or entered or v.part_number
-    return dict(voter_name=v.voter_name, relative_name=v.relative_name, relationship_type=v.relationship_type,
+    voter_name, relative_name, relation = _split_relative(v.voter_name, v.relative_name, v.relationship_type)
+    return dict(voter_name=voter_name, relative_name=relative_name, relationship_type=relation,
                 epic_number=v.epic_number if reveal else mask_epic(v.epic_number), age=v.age, gender=v.gender,
                 house_number=v.house_number, address=v.house_number, serial_number=v.serial_number,
                 part_number=v.part_number, booth_no=station_no, polling_station_no=station_no,

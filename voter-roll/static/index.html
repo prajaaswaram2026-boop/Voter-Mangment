@@ -83,6 +83,20 @@ html.phone #citizen .tabs button,html.phone .booths button{width:100%;min-height
 html.phone .stat{grid-template-columns:1fr 1fr}
 .voter .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 html.phone .desk-wa{display:none}
+.slip{background:#fffdf8;border:1px solid #e4d7c3;border-radius:16px;margin:12px 0;overflow:hidden;box-shadow:0 8px 24px rgba(16,32,51,.08)}
+.slip h3{margin:0;background:#102033;color:#fff;padding:16px 16px 6px;font-size:22px;border-radius:0}
+.slip .epic{background:#102033;color:#f3e6c8;padding:0 16px 14px;font-size:13px;letter-spacing:.06em}
+.slip .epic b{display:block;margin-top:2px;color:#fff;font-size:20px;letter-spacing:.03em}
+.slip .who,.slip .place{margin:12px 14px 0;padding:12px 14px;background:#fff;border:1px solid #eadfce;border-radius:12px}
+.slip .who span,.slip .place span,.slip .facts span{display:block;font-size:12px;font-weight:700;color:#8a6a3b;letter-spacing:.04em;text-transform:uppercase}
+.slip .who strong{display:block;margin-top:4px;font-size:20px;color:#102033}
+.slip .chip{display:inline-block;margin-top:8px;background:#f4ead8;color:#6b4e24;font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px}
+.slip .place strong{display:block;margin-top:4px;font-size:17px;color:#102033}
+.slip .facts{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 14px 0}
+.slip .facts div{background:#fff;border:1px solid #eadfce;border-radius:12px;padding:10px 12px}
+.slip .facts strong{display:block;margin-top:2px;font-size:17px;color:#102033}
+.slip .actions{margin:12px 14px}
+html.phone .slip .facts{grid-template-columns:1fr 1fr 1fr}
 </style></head><body>
 <header><h1>Voter Roll Verification</h1><div><button id="nav-cit">Citizen search</button> <button id="nav-vol">Volunteers</button> <button id="nav-adm">Admin</button></div></header>
 <main>
@@ -314,15 +328,18 @@ async function search(p=1){page=p;$('smsg').textContent='';
  const q=new URLSearchParams({type:mode,session_id:sid,page:p});
  if(mode=='epic')q.set('epic',$('epic').value);else{q.set('name',$('name').value);if($('div').value)q.set('division_id',$('div').value)}
  try{const r=await api('/api/public/search?'+q);hits=r.results||[];
-  const field=(k,val,cls)=>`<div class="line ${cls}"><span>${k}</span><strong>${esc(val||'—')}</strong></div>`;
   let h=`<div class="status">${esc(r.status)} (${r.total})</div>`;
   if(!hits.length)h+='<p class="note">No matching record.</p>';
   hits.forEach((v,i)=>{
    const serial=Number(v.serial_number);
-   h+=`<article class="voter"><h3>${esc(v.voter_name||'—')}</h3>${field('EPIC no',v.epic_number,'f-epic')}
-   ${field('Serial no',serial>0?serial:'','f-serial')}${field('Relative name',v.relative_name,'f-rel')}
-   ${field('Relation',v.relationship_type,'f-rel')}${field('House no',v.house_number||v.address,'f-addr')}
-   <div class="pair">${field('Age',v.age,'f-age')}${field('Gender',v.gender,'f-age')}</div>
+   const rel=v.relationship_type?`<span class="chip">${esc(v.relationship_type)}</span>`:'';
+   h+=`<article class="slip"><h3>${esc(v.voter_name||'—')}</h3>
+   <div class="epic">EPIC no<b>${esc(v.epic_number||'—')}</b></div>
+   <div class="who"><span>Father / Husband / Mother Name</span><strong>${esc(v.relative_name||'—')}</strong>${rel}</div>
+   <div class="place"><span>House number / Address</span><strong>${esc(v.house_number||v.address||'—')}</strong></div>
+   <div class="facts"><div><span>Serial no</span><strong>${serial>0?esc(serial):'—'}</strong></div>
+   <div><span>Age</span><strong>${esc(v.age==null?'—':v.age)}</strong></div>
+   <div><span>Gender</span><strong>${esc(v.gender||'—')}</strong></div></div>
    <div class="actions"><button class="pri sm" type="button" onclick="showIdCard(${i})">Show ID card</button></div>
    <div id="prev${i}"></div></article>`;
   });
