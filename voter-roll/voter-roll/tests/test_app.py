@@ -387,3 +387,25 @@ def test_mobile_client_sync_and_offline_mark():
             assert mark.mood == "favour" and mark.mobile == "800865437"
             db.delete(mark)
             db.commit()
+
+
+def test_excel_father_husband_mother_name_is_relative():
+    from io import BytesIO
+    from openpyxl import Workbook
+    from app.main import _excel_rows
+    book = Workbook()
+    sheet = book.active
+    sheet.append(["Serial Number", "EPIC Number", "Name", "Father / Husband / Mother Name",
+                  "Relation", "House Number / Address", "Age", "Gender"])
+    sheet.append([1, "WPK1379677", "Vikram Kumar Mirudoddy", "Sathyanarana", "Father", "1-10/6", 31, "Male"])
+    sheet.append([2, "WPK5233820", "Potnuri gireesh Kumar Others: Yamini Varanasi", "", "", "8-1", 38, "Male"])
+    raw = BytesIO()
+    book.save(raw)
+    rows = _excel_rows(raw.getvalue())
+    assert rows[0]["relative_name"] == "Sathyanarana"
+    assert rows[0]["relationship_type"] == "Father"
+    assert rows[0]["house_number"] == "1-10/6"
+    assert rows[0]["voter_name"] == "Vikram Kumar Mirudoddy"
+    assert rows[1]["voter_name"] == "Potnuri gireesh Kumar"
+    assert rows[1]["relative_name"] == "Yamini Varanasi"
+    assert rows[1]["relationship_type"] == "Others"
